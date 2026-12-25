@@ -1,76 +1,99 @@
 ---
 name: viral-content-pipeline
 description: >-
-  Master orchestrator skill for running the complete Kallaway-inspired viral content automation workflow end-to-end. Chains all 7 specialist skills (Bullseye Strategy -> Outlier Ideation -> Packaging-First -> Hook Machine -> Dopamine Scripting -> Retention Audit -> Omnichannel Distribution & Funnel) from a single topic, niche, or campaign brief.
+  Master orchestrator skill for the Kallaway-inspired viral content automation system. Triggered whenever the user says "run the content system" (or asks to research trending niche topics and generate a full multi-platform content kit). Phase 1 autonomously researches live niche trends using context/brand-bullseye.md and pitches the Top 3 Topics; once the user picks one, Phase 2 generates video-generation-ready hooks, scripts, visual/B-roll/SFX cues, clean voiceover blocks, thumbnail prompts, and metadata for a 5-minute YouTube video, YouTube Shorts, and Instagram Reels.
 ---
 
-# Viral Content Pipeline (End-to-End Orchestrator)
+# Viral Content Pipeline (Autonomous End-to-End Content System)
 
-Run the full 7-stage viral content production engine from strategy to publish-ready scripts and omnichannel distribution kits. Use this skill when the user wants a complete, repeatable content campaign built from scratch, or wants to automate their weekly content workflow.
+Trigger phrase: **"run the content system"** (also handles `auto` mode or single-topic runs).
+
+Read [video-generation-output-spec.md](./references/video-generation-output-spec.md) before generating Phase 2 deliverables so every script pack is structured cleanly for direct handoff into external video-generation, AI avatar/TTS, or editing pipelines.
 
 ## Workflow Architecture
 
 ```text
-[Stage 1] content-bullseye-strategist  -->  brand-bullseye.md
+User says: "run the content system"
                   |
-[Stage 2] viral-outlier-ideator        -->  concept-briefs.md
+[Context]  Load context/brand-bullseye.md (or run content-bullseye-strategist if missing)
                   |
-[Stage 3] viral-packaging-architect    -->  packaging-spec.md  (LOCK BEFORE SCRIPTING)
+[PHASE 1 — AUTONOMOUS RESEARCH & SELECTION]
+  niche-trend-scout + viral-outlier-ideator
+       --> Live web research across 4 trend lanes
+       --> Anti-Hype filter + 40-40-20 balancing + 20-pt Virality Pre-Filter
+       --> Output: TOP 3 TRENDING TOPICS (1 Core, 1 Inner, 1 Outer)
+       --> PAUSE: Wait for user to reply 1, 2, or 3
                   |
-[Stage 4] viral-hook-machine           -->  hook-pack.md
+[PHASE 2 — FULL VIDEO-GENERATION CONTENT KIT (AUTO-RUN ON CHOSEN TOPIC)]
+  Stage 3: viral-packaging-architect  --> Title A/B + Thumbnail Spec + AI Image Prompt
+  Stage 4: viral-hook-machine         --> 6 Archetypes + 4-Channel 0-7s Lead Hook
+  Stage 5: dopamine-script-architect  --> 5-Min YouTube Script (750-850 words) w/ StoryLoops
+  Stage 6: retention-script-auditor   --> 100-Pt Audit & Rewrite (MANDATORY GATE: >= 85/100)
+  Stage 7: content-repurpose-funnel   --> 3 YouTube Shorts + 3 Instagram Reels + Funnel CTAs
                   |
-[Stage 5] dopamine-script-architect    -->  script-draft.md
-                  |
-[Stage 6] retention-script-auditor     -->  script-audit-and-rewrite.md  (GATE: >= 85/100)
-                  |
-[Stage 7] content-repurpose-funnel     -->  distribution-kit.md
+[Deliverables saved in campaigns/<YYYY-MM-DD>-<slug>/]
+  - 00-campaign-summary.md       (Audit score, packaging, shot/asset checklist)
+  - 01-youtube-5min.md           (Full 5-min video-gen script + clean voiceover + SEO/chapters)
+  - 02-youtube-shorts.md         (3 native 45-60s YT Shorts w/ cold hooks + clean voiceover)
+  - 03-instagram-reels.md        (3 native 45-60s IG Reels w/ cover text, voiceover & DM CTAs)
 ```
 
-## Execution Modes
+---
 
-Ask the user (or infer from their prompt) which mode they want:
-- **Full Autopilot (`auto`):** Runs all 7 stages sequentially, picking the `#1` scored option at each gate, and writes all deliverables into a campaign folder `campaigns/<slug>/`.
-- **Interactive Co-Pilot (`interactive` — recommended for flagship videos):** Pauses after **Stage 2** (pick concept) and **Stage 3** (approve title/thumbnail packaging) before drafting the script.
-- **Single-Stage Sprint:** Jump straight to any individual specialist skill when you already have upstream inputs (e.g., use `retention-script-auditor` directly on an existing draft).
+## Phase 1 Procedure (Triggered by `"run the content system"`)
 
-## Step-by-Step Orchestration Procedure
+1. **Load Brand Strategy:**
+   - Read `context/brand-bullseye.md` in the workspace.
+   - If missing, run `content-bullseye-strategist` first (ask at most 3 questions) to create it.
+   - Scan `campaigns/` (if any) to avoid repeating recent topics.
 
-1. **Check for Existing Brand Context:**
-   - Look for `brand-bullseye.md` in the current project/workspace.
-   - If present, reuse it and skip to **Stage 2** (unless the user wants a strategy refresh).
-   - If missing, invoke/follow `content-bullseye-strategist` to create `brand-bullseye.md`.
+2. **Run Autonomous Live Trend Research (`niche-trend-scout` + `viral-outlier-ideator`):**
+   - Execute live web searches across all 4 trend lanes (new tool/feature launches, recent breakout videos, acute community pain points, and monetizable workflows) anchored to the **current month and year**.
+   - Filter out hype/fluff and apply the **Illusion of Novelty** (proprietary mechanism framing + concrete 5-minute Key Visual).
+   - Rank candidates on the 20-point Virality Pre-Filter (Shock / Specificity / Sample Fit / Key Visual).
 
-2. **Stage 2 — Outlier Ideation (`viral-outlier-ideator`):**
-   - Generate 5 scored concepts across the 40-40-20 matrix with Illusion of Novelty reframes and Key Visuals.
-   - Save to `campaigns/<slug>/02-concept-briefs.md`.
-   - *(In `interactive` mode, pause for user selection; in `auto` mode, pick `#1`.)*
+3. **Present the Top 3 Topics & Stop:**
+   - Display **Option 1 (`Core 40%` — Money/Business)**, **Option 2 (`Inner 40%` — 5-Min Speed/Mastery)**, and **Option 3 (`Outer 20%` — High-Ceiling Trend/Contrarian)**.
+   - Include for each: Working Title, Why It's Trending Right Now (with real live signal), 5-Min Live Build / Key Visual, 0–3s Hook Preview, and Virality Score (`XX/20`).
+   - Save the radar to `campaigns/latest-topic-radar.md`.
+   - **STOP HERE** and ask: *"Reply `1`, `2`, or `3` (or tell me any angle tweak) and I'll generate your full 5-minute YouTube + YouTube Shorts + Instagram Reels production kit."*
 
-3. **Stage 3 — Packaging Lock (`viral-packaging-architect`):**
-   - Generate 10 titles + 3 visual thumbnail blueprints + A/B test pair.
-   - Save to `campaigns/<slug>/03-packaging-spec.md`.
-   - **Hard Rule:** Do NOT proceed to scripting until packaging is locked.
+---
 
-4. **Stage 4 — Hook Pack (`viral-hook-machine`):**
-   - Generate all 6 Viral Hook Archetypes (+ Desire-Based Hook if conversion-focused), 3-Step breakdowns, and 4-Channel sync specs for the Top 2 hooks.
-   - Save to `campaigns/<slug>/04-hook-pack.md`.
+## Phase 2 Procedure (Triggered Once User Chooses Topic `1`, `2`, or `3`)
 
-5. **Stage 5 — Dopamine Script (`dopamine-script-architect`):**
-   - Draft the full spoken script with StoryLoops, The Dance (`but/therefore`), Gary Provost rhythm, and inline `[VISUAL]`, `[TEXT]`, `[SFX]`, `[RE-HOOK]` cues.
-   - Save to `campaigns/<slug>/05-script-draft.md`.
+Execute Stages 3–7 seamlessly in one pass without stopping for micro-approvals (unless the user requested extra checkpoints), creating `campaigns/<YYYY-MM-DD>-<slug>/`:
 
-6. **Stage 6 — Viral Quality Gate (`retention-script-auditor`):**
-   - Score `05-script-draft.md` on the 100-point rubric and surgically rewrite any retention leaks.
-   - **Quality Gate:** Loop until the rewritten script scores **>= 85/100**.
-   - Save to `campaigns/<slug>/06-script-final.md`.
+1. **Stage 3 — Packaging Lock (`viral-packaging-architect`):**
+   - Generate 10 titles -> lock **Winning Title (Variant A)** + **A/B Challenger (Variant B)**.
+   - Design **Thumbnail Visual Blueprint** (aligned with `brand-bullseye.md` dark-grid / before-after visual signature) + a ready-to-paste **AI Thumbnail Image Prompt** for image generators.
 
-7. **Stage 7 — Omnichannel Echo & Funnel (`content-repurpose-funnel`):**
-   - Generate YouTube Offer-Ladder description, timestamps, pinned comments, 3 native short-form vertical cutdowns (with fresh cold hooks), LinkedIn/X post, and launch newsletter.
-   - Save to `campaigns/<slug>/07-distribution-kit.md`.
+2. **Stage 4 — Multi-Sensory Hook Pack (`viral-hook-machine`):**
+   - Generate 6 Viral Archetype hooks (+ Desire-Based Hook for Core topics).
+   - Select the **Lead Pick** and lock full **4-Channel Sync** (`Spoken`, `Visual`, `On-Screen Text`, `Audio/SFX`) + pass all 4 Hook Mistakes checks.
+
+3. **Stage 5 — 5-Minute YouTube Script (`dopamine-script-architect`):**
+   - Target **~750–850 spoken words** (tight 5:00 runtime at ~155–165 WPM — zero bloat).
+   - Structure with **Dopamine Ladder + 3–4 tight StoryLoops + The Dance (`but/therefore`) + Gary Provost rhythm + Live Key Visual Demo**.
+   - Embed timestamped scene blocks: `[TIME]`, `[SCENE / VISUAL]`, `[SCREEN DEMO / B-ROLL]`, `[ON-SCREEN TEXT]`, `[SFX]`, `[SPOKEN]`, `[RE-HOOK]`.
+
+4. **Stage 6 — Viral Quality Gate (`retention-script-auditor`):**
+   - Audit the 5-minute draft on the 100-point rubric.
+   - **Mandatory Gate:** Surgically rewrite until the final script scores **>= 85/100** (zero throat-clearing, zero goodbye cliff, crisp 3-second open question).
+
+5. **Stage 7 — Multi-Platform Video-Generation Kit (`content-repurpose-funnel`):**
+   - **File 1 — `01-youtube-5min.md`:**
+     - Locked Title A/B, Thumbnail Spec + AI Image Prompt, Before/After Audit Score (`XX/100 -> YY/100`), Scene-by-Scene Production Table (for video generators/editors), **Clean Voiceover-Only Script** (zero stage directions — ready to paste into TTS/ElevenLabs/teleprompter), Clickable Chapters, SEO Description with Offer Ladder, and 2 Pinned Comment Variants.
+   - **File 2 — `02-youtube-shorts.md`:**
+     - **3 Native 45–60s YouTube Shorts** (~115–145 spoken words each) extracted as standalone StoryLoops with **brand-new 0–3s cold hooks** (4-channel sync), scene-by-scene visual/text/SFX cues, **Clean Voiceover-Only block** per Short, Short title, description, and pinned comment funnel bridge to the 5-min video.
+   - **File 3 — `03-instagram-reels.md`:**
+     - **3 Native 45–60s Instagram Reels** tuned for IG save/share/DM velocity: Cover Frame Text (<= 4 words), 0–2s visual scroll-stop, scene-by-scene cues + **Clean Voiceover-Only block**, IG caption structured with 2-line hook + scannable takeaway + **DM Keyword Automation CTA** (e.g., `"Comment 'STACK' and I'll send you the exact 5-min workflow"`), plus 5–8 targeted niche hashtags.
+   - **File 4 — `00-campaign-summary.md`:**
+     - Quick executive dashboard linking all 3 production files, Asset/Screen-Recording Checklist, and 48-hour post-publish metric log template.
 
 ## Final Handoff Summary
 
-Upon completion, provide a concise executive summary linking all generated campaign files, highlighting:
-- Locked Title + A/B Variant & Thumbnail Concept
-- Winning Hook Archetype & 3-Second Curiosity Question
-- Before -> After Audit Score (`XX/100 -> YY/100`)
-- Ready-to-publish omnichannel asset checklist
+Present a clean summary of:
+- Locked Title + Thumbnail concept & audit score (`XX/100 -> YY/100`)
+- Direct links to `00-campaign-summary.md`, `01-youtube-5min.md`, `02-youtube-shorts.md`, and `03-instagram-reels.md`
+- The 3 exact Shorts/Reels hooks + DM keyword trigger so the user can jump straight into video generation.
