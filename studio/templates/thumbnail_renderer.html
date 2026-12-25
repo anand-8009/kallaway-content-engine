@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>High-CTR Thumbnail & Cover Renderer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  }
+  #canvas {
+    position: relative;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+  }
+  .theme-blueprint {
+    background-color: #0B1120;
+    background-image:
+      linear-gradient(to right, rgba(148,163,184,0.11) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(148,163,184,0.11) 1px, transparent 1px);
+    background-size: 38px 38px;
+    color: #F8FAFC;
+    --card: #111C33;
+    --bad: #F43F5E;
+    --good: #10B981;
+    --accent: #22D3EE;
+    --ink: #F8FAFC;
+  }
+  .theme-whiteboard {
+    background-color: #FAF9F6;
+    background-image:
+      linear-gradient(to right, rgba(15,23,42,0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15,23,42,0.08) 1px, transparent 1px);
+    background-size: 38px 38px;
+    color: #0F172A;
+    --card: #FFFFFF;
+    --bad: #DC2626;
+    --good: #059669;
+    --accent: #2563EB;
+    --ink: #0F172A;
+  }
+  #thumb-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="canvas" class="theme-blueprint">
+  <svg id="thumb-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<script>
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs = {}, parent = null) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== undefined && v !== null) n.setAttribute(k, String(v));
+    }
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  window.renderThumbnail = function(cfg) {
+    const W = cfg.width || 1280;
+    const H = cfg.height || 720;
+    const isPortrait = H > W;
+    const canvas = document.getElementById("canvas");
+    canvas.className = cfg.theme === "classic_whiteboard" ? "theme-whiteboard" : "theme-blueprint";
+    const style = getComputedStyle(canvas);
+    const bad = style.getPropertyValue("--bad").trim();
+    const good = style.getPropertyValue("--good").trim();
+    const accent = style.getPropertyValue("--accent").trim();
+    const card = style.getPropertyValue("--card").trim();
+    const ink = style.getPropertyValue("--ink").trim();
+
+    const svg = document.getElementById("thumb-svg");
+    svg.innerHTML = "";
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+    const defs = el("defs", {}, svg);
+    // Glow gradients
+    const gBad = el("radialGradient", { id: "glowBad", cx: "25%", cy: "38%", r: "45%" }, defs);
+    el("stop", { offset: "0%", "stop-color": bad, "stop-opacity": "0.26" }, gBad);
+    el("stop", { offset: "100%", "stop-color": bad, "stop-opacity": "0" }, gBad);
+
+    const gGood = el("radialGradient", { id: "glowGood", cx: "75%", cy: "38%", r: "45%" }, defs);
+    el("stop", { offset: "0%", "stop-color": good, "stop-opacity": "0.28" }, gGood);
+    el("stop", { offset: "100%", "stop-color": good, "stop-opacity": "0" }, gGood);
+
+    el("rect", { x: 0, y: 0, width: W, height: H, fill: "url(#glowBad)" }, svg);
+    el("rect", { x: 0, y: 0, width: W, height: H, fill: "url(#glowGood)" }, svg);
+
+    if (!isPortrait) {
+      // ===== 16:9 YOUTUBE THUMBNAIL (1280 x 720) =====
+      // Left Chaos Panel
+      el("rect", { x: 46, y: 42, width: 555, height: 430, rx: 24, fill: card, stroke: bad, "stroke-width": 6 }, svg);
+      const lt = el("text", { x: 323, y: 98, "font-size": 30, "font-weight": 900, "text-anchor": "middle", fill: bad, "letter-spacing": "0.06em" }, svg);
+      lt.textContent = cfg.leftLabel || "AI AGENT";
+
+      // Tangled chaotic red network
+      const pts = [[165,180],[323,145],[480,185],[455,310],[323,345],[185,305]];
+      [[0,2],[2,4],[4,1],[1,3],[3,5],[5,0],[0,3],[2,5]].forEach(([a,b]) => {
+        el("path", {
+          d: `M ${pts[a][0]} ${pts[a][1]} Q 323 245 ${pts[b][0]} ${pts[b][1]}`,
+          fill: "none", stroke: bad, "stroke-width": 4, opacity: "0.85"
+        }, svg);
+      });
+      pts.forEach(([x,y]) => {
+        el("circle", { cx: x, cy: y, r: 22, fill: card, stroke: bad, "stroke-width": 5 }, svg);
+        const q = el("text", { x, y: y + 8, "font-size": 24, "font-weight": 900, "text-anchor": "middle", fill: bad }, svg);
+        q.textContent = "!";
+      });
+      // Red Error Badge
+      el("rect", { x: 148, y: 382, width: 350, height: 64, rx: 14, fill: bad }, svg);
+      const lb = el("text", { x: 323, y: 426, "font-size": 34, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, svg);
+      lb.textContent = cfg.leftMetric || "47s · FAILED";
+
+      // Center VS pill
+      el("circle", { cx: 640, cy: 258, r: 44, fill: "#0F172A", stroke: accent, "stroke-width": 5 }, svg);
+      const vs = el("text", { x: 640, y: 271, "font-size": 34, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, svg);
+      vs.textContent = "VS";
+
+      // Right Clean 3-Step Panel
+      el("rect", { x: 679, y: 42, width: 555, height: 430, rx: 24, fill: card, stroke: good, "stroke-width": 6 }, svg);
+      const rt = el("text", { x: 956, y: 98, "font-size": 30, "font-weight": 900, "text-anchor": "middle", fill: good, "letter-spacing": "0.06em" }, svg);
+      rt.textContent = cfg.rightLabel || "3-STEP WORKFLOW";
+
+      const steps = cfg.steps || ["TRIGGER", "AI JSON", "ROUTER"];
+      steps.forEach((s, i) => {
+        const bx = 718 + i * 168;
+        el("rect", { x: bx, y: 186, width: 140, height: 118, rx: 16, fill: "rgba(16,185,129,0.16)", stroke: good, "stroke-width": 5 }, svg);
+        const st = el("text", { x: bx + 70, y: 254, "font-size": 22, "font-weight": 900, "text-anchor": "middle", fill: ink }, svg);
+        st.textContent = s;
+        if (i < 2) {
+          el("path", { d: `M ${bx + 144} 245 L ${bx + 164} 245`, stroke: accent, "stroke-width": 6, "stroke-linecap": "round" }, svg);
+        }
+      });
+
+      // Green Success Badge
+      el("rect", { x: 781, y: 382, width: 350, height: 64, rx: 14, fill: good }, svg);
+      const rb = el("text", { x: 956, y: 426, "font-size": 34, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, svg);
+      rb.textContent = cfg.rightMetric || "3.2s · $0.01";
+
+      // Massive Bottom Punchline Bar (2-4 words — 1-second mobile readable!)
+      el("rect", { x: 46, y: 508, width: 1188, height: 170, rx: 22, fill: "#020617", stroke: accent, "stroke-width": 5 }, svg);
+      const punch = el("text", {
+        x: 640, y: 626,
+        "font-size": 96, "font-weight": 950, "text-anchor": "middle",
+        fill: "#FFFFFF", "letter-spacing": "0.02em"
+      }, svg);
+      punch.textContent = cfg.punchline || "STOP OVERBUILDING";
+    } else {
+      // ===== 9:16 INSTAGRAM REEL / SHORT COVER (1080 x 1920) =====
+      // Center 1080x1080 safe grid crop area sits between Y=420 and Y=1500
+      const topTag = el("rect", { x: 260, y: 450, width: 560, height: 74, rx: 37, fill: accent }, svg);
+      const topTxt = el("text", { x: 540, y: 500, "font-size": 34, "font-weight": 900, "text-anchor": "middle", fill: "#020617", "letter-spacing": "0.06em" }, svg);
+      topTxt.textContent = cfg.topPill || "5-MIN AI BUILD";
+
+      // Bold cover title inside 1:1 grid safe zone
+      const lines = (cfg.punchline || "AGENTS vs\nWORKFLOWS").split("\n");
+      lines.forEach((line, i) => {
+        const t = el("text", {
+          x: 540, y: 690 + i * 124,
+          "font-size": 106, "font-weight": 950, "text-anchor": "middle", fill: ink
+        }, svg);
+        t.textContent = line;
+      });
+
+      // Split metric pills
+      el("rect", { x: 90, y: 940, width: 420, height: 165, rx: 26, fill: card, stroke: bad, "stroke-width": 7 }, svg);
+      const lm1 = el("text", { x: 300, y: 1005, "font-size": 34, "font-weight": 900, "text-anchor": "middle", fill: bad }, svg);
+      lm1.textContent = cfg.leftLabel || "AI AGENT";
+      const lm2 = el("text", { x: 300, y: 1072, "font-size": 46, "font-weight": 950, "text-anchor": "middle", fill: ink }, svg);
+      lm2.textContent = cfg.leftMetric || "47s FAILED";
+
+      el("rect", { x: 570, y: 940, width: 420, height: 165, rx: 26, fill: card, stroke: good, "stroke-width": 7 }, svg);
+      const rm1 = el("text", { x: 780, y: 1005, "font-size": 34, "font-weight": 900, "text-anchor": "middle", fill: good }, svg);
+      rm1.textContent = cfg.rightLabel || "3-STEP FLOW";
+      const rm2 = el("text", { x: 780, y: 1072, "font-size": 46, "font-weight": 950, "text-anchor": "middle", fill: ink }, svg);
+      rm2.textContent = cfg.rightMetric || "3.2s DONE";
+
+      // Bottom visual 3-node bar
+      const steps = cfg.steps || ["TRIGGER", "AI JSON", "ROUTER"];
+      steps.forEach((s, i) => {
+        const bx = 95 + i * 315;
+        el("rect", { x: bx, y: 1210, width: 260, height: 130, rx: 20, fill: "rgba(16,185,129,0.16)", stroke: good, "stroke-width": 6 }, svg);
+        const st = el("text", { x: bx + 130, y: 1288, "font-size": 34, "font-weight": 900, "text-anchor": "middle", fill: ink }, svg);
+        st.textContent = s;
+        if (i < 2) {
+          el("path", { d: `M ${bx + 266} 1275 L ${bx + 308} 1275`, stroke: accent, "stroke-width": 8, "stroke-linecap": "round" }, svg);
+        }
+      });
+    }
+  };
+})();
+</script>
+</body>
+</html>

@@ -97,3 +97,12 @@ Present a clean summary of:
 - Locked Title + Thumbnail concept & audit score (`XX/100 -> YY/100`)
 - Direct links to `00-campaign-summary.md`, `01-youtube-5min.md`, `02-youtube-shorts.md`, and `03-instagram-reels.md`
 - The 3 exact Shorts/Reels hooks + DM keyword trigger so the user can jump straight into video generation.
+
+---
+
+## Phase 3 — Local Free Video & Thumbnail Production (Optional / On Request)
+
+Whenever the user asks to **produce thumbnails, Reel covers, or whiteboard explainer videos** for a campaign (e.g., *"produce the videos"*, *"generate thumbnails and short videos"*):
+1. Invoke `whiteboard-video-producer` to compile the Phase 2 markdown scripts into `campaigns/<YYYY-MM-DD>-<slug>/campaign_bundle.json`.
+2. Run `python3 studio/produce_campaign.py campaigns/<YYYY-MM-DD>-<slug>/campaign_bundle.json` (100% free & local: Kokoro-82M neural English voiceover + FFmpeg voice mastering + procedural SFX + Playwright HTML5/SVG animated whiteboard explainer + crisp PNG thumbnails/covers).
+3. Deliver all rendered PNGs, MP4s, and `.srt` caption files from `campaigns/<YYYY-MM-DD>-<slug>/assets/`.

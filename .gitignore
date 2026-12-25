@@ -4,3 +4,9 @@ Thumbs.db
 *.log
 campaigns/
 context/brand-bullseye.md
+studio/models/
+studio/__pycache__/
+*.mp4
+*.wav
+*.srt
+.build_*/

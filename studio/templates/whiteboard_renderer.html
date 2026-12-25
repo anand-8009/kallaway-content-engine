@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Whiteboard Explainer Studio Renderer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .theme-whiteboard {
+    --bg: #FAF9F6;
+    --grid: rgba(15, 23, 42, 0.065);
+    --ink: #0F172A;
+    --muted: #475569;
+    --card-bg: #FFFFFF;
+    --card-border: #CBD5E1;
+    --accent: #2563EB;
+    --good: #059669;
+    --good-soft: rgba(5, 150, 105, 0.12);
+    --bad: #DC2626;
+    --bad-soft: rgba(220, 38, 38, 0.12);
+    --warn: #D97706;
+    --warn-soft: rgba(217, 119, 6, 0.13);
+    --caption-bg: rgba(15, 23, 42, 0.90);
+    --caption-text: #F8FAFC;
+    --caption-hi: #38BDF8;
+    --shadow: 0 14px 36px rgba(15, 23, 42, 0.09);
+  }
+  .theme-blueprint {
+    --bg: #0B1120;
+    --grid: rgba(148, 163, 184, 0.09);
+    --ink: #F8FAFC;
+    --muted: #94A3B8;
+    --card-bg: #111C33;
+    --card-border: #263554;
+    --accent: #22D3EE;
+    --good: #10B981;
+    --good-soft: rgba(16, 185, 129, 0.16);
+    --bad: #F43F5E;
+    --bad-soft: rgba(244, 63, 94, 0.18);
+    --warn: #F59E0B;
+    --warn-soft: rgba(245, 158, 11, 0.16);
+    --caption-bg: rgba(2, 6, 23, 0.88);
+    --caption-text: #F8FAFC;
+    --caption-hi: #22D3EE;
+    --shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+  }
+  #stage {
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 44px 44px;
+    color: var(--ink);
+  }
+  /* Subtle corner vignette for studio polish */
+  #vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 45%, transparent 58%, rgba(15, 23, 42, 0.08) 100%);
+  }
+  .theme-blueprint #vignette {
+    background: radial-gradient(circle at 50% 45%, transparent 48%, rgba(2, 6, 23, 0.55) 100%);
+  }
+  /* Top progress bar */
+  #progress-track {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 7px;
+    background: rgba(148, 163, 184, 0.2);
+    z-index: 50;
+  }
+  #progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--good));
+  }
+  /* Top header bar */
+  #topbar {
+    position: absolute;
+    top: 26px; left: 48px; right: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 40;
+  }
+  .portrait #topbar { top: 64px; left: 44px; right: 44px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 18px;
+    border-radius: 999px;
+    background: var(--card-bg);
+    border: 2px solid var(--card-border);
+    box-shadow: var(--shadow);
+    font-weight: 800;
+    font-size: 19px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .portrait .pill { font-size: 22px; padding: 11px 22px; }
+  .pill-dot {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent);
+  }
+  #brand-tag {
+    font-weight: 800;
+    font-size: 19px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+  .portrait #brand-tag { font-size: 21px; }
+
+  /* Main SVG Whiteboard Canvas */
+  #board-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10;
+  }
+
+  /* Kinetic Captions Bar */
+  #caption-wrap {
+    position: absolute;
+    left: 60px; right: 60px;
+    bottom: 34px;
+    display: flex;
+    justify-content: center;
+    z-index: 45;
+    pointer-events: none;
+  }
+  .portrait #caption-wrap {
+    left: 56px; right: 56px;
+    bottom: 215px;            /* Respect Shorts/Reels bottom UI */
+  }
+  #caption-box {
+    background: var(--caption-bg);
+    color: var(--caption-text);
+    padding: 14px 28px;
+    border-radius: 16px;
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    text-align: center;
+    max-width: 92%;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    border: 2px solid rgba(255,255,255,0.08);
+  }
+  .portrait #caption-box {
+    font-size: 40px;
+    padding: 18px 28px;
+    border-radius: 20px;
+  }
+  .cap-word {
+    display: inline-block;
+    margin: 0 6px;
+    opacity: 0.55;
+    transition: none;
+  }
+  .cap-word.past { opacity: 0.92; }
+  .cap-word.active {
+    opacity: 1;
+    color: var(--caption-hi);
+    transform: scale(1.06);
+  }
+</style>
+</head>
+<body>
+<div id="stage" class="theme-whiteboard">
+  <div id="vignette"></div>
+  <div id="progress-track"><div id="progress-fill"></div></div>
+  <div id="topbar">
+    <div class="pill"><span class="pill-dot"></span><span id="chapter-label">INTRO</span></div>
+    <div id="brand-tag">5-MIN AI BUILD</div>
+  </div>
+  <svg id="board-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="caption-wrap"><div id="caption-box"></div></div>
+</div>
+
+<script>
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  let PROJECT = null;
+  let CURRENT_SCENE_IDX = -1;
+  let DRAW_ITEMS = [];
+  let FADE_ITEMS = [];
+  let DYNAMIC_HOOKS = [];
+  let PEN_GROUP = null;
+  let W = 1920, H = 1080, IS_PORTRAIT = false;
+
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp01(t), 3);
+  const easeOutBack = t => {
+    const c1 = 1.70158, c3 = c1 + 1;
+    const x = clamp01(t);
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  };
+
+  function el(tag, attrs = {}, parent = null) {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+    }
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  function addDraw(node, startP, endP, trackPen = true) {
+    let len = 400;
+    try { len = node.getTotalLength(); } catch (_) {}
+    if (!isFinite(len) || len <= 0) len = 400;
+    node.style.strokeDasharray = `${len} ${len + 2}`;
+    node.style.strokeDashoffset = `${len}`;
+    DRAW_ITEMS.push({ node, len, startP, endP, trackPen });
+    return node;
+  }
+
+  function addFade(node, startP, endP, pop = false, cx = 0, cy = 0) {
+    node.style.opacity = "0";
+    FADE_ITEMS.push({ node, startP, endP, pop, cx, cy });
+    return node;
+  }
+
+  function cssVar(name) {
+    return getComputedStyle(document.getElementById("stage")).getPropertyValue(name).trim();
+  }
+
+  function wrapSvgText(parent, text, x, y, maxChars, fontSize, lineHeight, attrs = {}) {
+    const words = String(text || "").split(/\s+/);
+    const lines = [];
+    let cur = "";
+    for (const w of words) {
+      if ((cur + " " + w).trim().length > maxChars && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = (cur + " " + w).trim();
+      }
+    }
+    if (cur) lines.push(cur);
+
+    const g = el("g", {}, parent);
+    const totalH = (lines.length - 1) * lineHeight;
+    const startY = attrs.valign === "middle" ? y - totalH / 2 : y;
+    lines.forEach((line, i) => {
+      const t = el("text", {
+        x,
+        y: startY + i * lineHeight,
+        "font-size": fontSize,
+        "font-weight": attrs.weight || "800",
+        "text-anchor": attrs.anchor || "middle",
+        fill: attrs.fill || cssVar("--ink"),
+        "letter-spacing": attrs.tracking || "-0.02em"
+      }, g);
+      t.textContent = line;
+    });
+    return g;
+  }
+
+  function drawSketchRect(parent, x, y, w, h, r, stroke, fill, strokeWidth, sP, eP) {
+    // Build a clean rounded rectangle path so getTotalLength() works smoothly
+    const d = [
+      `M ${x + r} ${y}`,
+      `L ${x + w - r} ${y}`,
+      `Q ${x + w} ${y} ${x + w} ${y + r}`,
+      `L ${x + w} ${y + h - r}`,
+      `Q ${x + w} ${y + h} ${x + w - r} ${y + h}`,
+      `L ${x + r} ${y + h}`,
+      `Q ${x} ${y + h} ${x} ${y + h - r}`,
+      `L ${x} ${y + r}`,
+      `Q ${x} ${y} ${x + r} ${y}`,
+      `Z`
+    ].join(" ");
+    if (fill && fill !== "none") {
+      const bg = el("path", { d, fill, stroke: "none" }, parent);
+      addFade(bg, sP + (eP - sP) * 0.45, eP);
+    }
+    const p = el("path", {
+      d, fill: "none", stroke, "stroke-width": strokeWidth,
+      "stroke-linecap": "round", "stroke-linejoin": "round",
+      filter: "url(#sketch)"
+    }, parent);
+    return addDraw(p, sP, eP, true);
+  }
+
+  function drawArrow(parent, x1, y1, x2, y2, stroke, width, sP, eP, curved = false) {
+    const g = el("g", {}, parent);
+    let d;
+    if (curved) {
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2 - 42;
+      d = `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`;
+    } else {
+      d = `M ${x1} ${y1} L ${x2} ${y2}`;
+    }
+    const shaft = el("path", {
+      d, fill: "none", stroke, "stroke-width": width,
+      "stroke-linecap": "round"
+    }, g);
+    addDraw(shaft, sP, eP * 0.92 + sP * 0.08, true);
+
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const headLen = 18;
+    const ax1 = x2 - headLen * Math.cos(ang - 0.48);
+    const ay1 = y2 - headLen * Math.sin(ang - 0.48);
+    const ax2 = x2 - headLen * Math.cos(ang + 0.48);
+    const ay2 = y2 - headLen * Math.sin(ang + 0.48);
+    const head = el("path", {
+      d: `M ${ax1} ${ay1} L ${x2} ${y2} L ${ax2} ${ay2}`,
+      fill: "none", stroke, "stroke-width": width,
+      "stroke-linecap": "round", "stroke-linejoin": "round"
+    }, g);
+    addDraw(head, Math.max(sP, eP - 0.06), eP, false);
+    return g;
+  }
+
+  function drawUnderline(parent, x1, x2, y, stroke, sP, eP) {
+    const mx = (x1 + x2) / 2;
+    const d = `M ${x1} ${y} Q ${mx} ${y - 6} ${x2} ${y + 2}`;
+    const p = el("path", {
+      d, fill: "none", stroke, "stroke-width": 7,
+      "stroke-linecap": "round"
+    }, parent);
+    return addDraw(p, sP, eP, true);
+  }
+
+  function drawIcon(parent, name, cx, cy, size, color, sP, eP) {
+    const g = el("g", { transform: `translate(${cx - size/2}, ${cy - size/2}) scale(${size / 64})` }, parent);
+    const mk = (d, sw = 4.2, fill = "none") => {
+      const p = el("path", {
+        d, fill, stroke: color, "stroke-width": sw,
+        "stroke-linecap": "round", "stroke-linejoin": "round",
+        filter: "url(#sketch)"
+      }, g);
+      addDraw(p, sP, eP, true);
+    };
+    if (name === "robot" || name === "agent") {
+      mk("M 14 22 H 50 V 50 H 14 Z");
+      mk("M 32 10 V 22");
+      mk("M 26 10 H 38");
+      mk("M 24 34 A 2 2 0 1 0 24.1 34");
+      mk("M 40 34 A 2 2 0 1 0 40.1 34");
+      mk("M 24 43 Q 32 39 40 43");
+    } else if (name === "bolt" || name === "trigger") {
+      mk("M 36 6 L 14 36 H 31 L 27 58 L 50 28 H 33 Z");
+    } else if (name === "brain" || name === "ai") {
+      mk("M 24 14 C 14 14 10 24 14 32 C 10 40 16 50 26 50 H 32 V 14 Z");
+      mk("M 40 14 C 50 14 54 24 50 32 C 54 40 48 50 38 50 H 32 V 14 Z");
+      mk("M 22 28 H 28 M 36 28 H 42 M 22 38 H 28 M 36 38 H 42");
+    } else if (name === "router" || name === "check") {
+      mk("M 12 32 L 26 46 L 52 18", 5.5);
+    } else if (name === "lock") {
+      mk("M 18 28 H 46 V 54 H 18 Z");
+      mk("M 22 28 V 19 A 10 10 0 0 1 42 19 V 28");
+      mk("M 32 38 V 45");
+    } else if (name === "mail" || name === "inbox") {
+      mk("M 8 16 H 56 V 48 H 8 Z");
+      mk("M 8 18 L 32 35 L 56 18");
+    } else if (name === "dollar" || name === "money") {
+      mk("M 32 8 V 56");
+      mk("M 44 18 C 44 12 20 12 20 22 C 20 31 44 31 44 42 C 44 52 20 52 20 44");
+    } else if (name === "shield") {
+      mk("M 32 8 L 52 16 V 32 C 52 44 42 52 32 56 C 22 52 12 44 12 32 V 16 Z");
+      mk("M 23 32 L 30 39 L 42 25");
+    } else if (name === "warning") {
+      mk("M 32 10 L 56 52 H 8 Z");
+      mk("M 32 26 V 38 M 32 45 V 46");
+    } else {
+      // spark / star
+      mk("M 32 6 L 38 26 L 58 32 L 38 38 L 32 58 L 26 38 L 6 32 L 26 26 Z");
+    }
+    return g;
+  }
+
+  function createPenMarker(svg) {
+    const g = el("g", { id: "marker-pen", opacity: "0" }, svg);
+    // Sleek angled whiteboard marker SVG whose nib sits exactly at (0, 0)
+    el("path", { d: "M 0 0 L 14 -10 L 20 -2 L 0 0 Z", fill: "#1E293B" }, g);
+    el("path", { d: "M 14 -10 L 94 -76 L 108 -59 L 20 -2 Z", fill: "#F8FAFC", stroke: "#0F172A", "stroke-width": 2.5 }, g);
+    el("path", { d: "M 66 -53 L 94 -76 L 108 -59 L 80 -36 Z", fill: cssVar("--accent") }, g);
+    return g;
+  }
+
+  // ==================== 8 VISUAL SCENE BUILDERS ====================
+
+  function buildSplitRace(root, s) {
+    const bad = cssVar("--bad"), good = cssVar("--good"), ink = cssVar("--ink"), cardBg = cssVar("--card-bg");
+    const padX = IS_PORTRAIT ? 60 : 90;
+    const topY = IS_PORTRAIT ? 180 : 128;
+
+    // Title header
+    const title = wrapSvgText(root, s.headline || "AI AGENT vs 3-STEP WORKFLOW", W / 2, topY, IS_PORTRAIT ? 22 : 42, IS_PORTRAIT ? 56 : 52, IS_PORTRAIT ? 64 : 60, { weight: "900" });
+    addFade(title, 0.0, 0.10);
+
+    // Two panels
+    let p1, p2;
+    if (IS_PORTRAIT) {
+      p1 = { x: padX, y: 310, w: W - padX * 2, h: 520 };
+      p2 = { x: padX, y: 880, w: W - padX * 2, h: 520 };
+    } else {
+      const pw = (W - padX * 2 - 48) / 2;
+      p1 = { x: padX, y: 210, w: pw, h: 660 };
+      p2 = { x: padX + pw + 48, y: 210, w: pw, h: 660 };
+    }
+
+    // Panel 1: Chaotic AI Agent
+    drawSketchRect(root, p1.x, p1.y, p1.w, p1.h, 24, bad, cardBg, 5, 0.04, 0.16);
+    const l1 = wrapSvgText(root, s.leftTitle || "AUTONOMOUS AI AGENT", p1.x + p1.w / 2, p1.y + 58, 28, IS_PORTRAIT ? 34 : 30, 36, { fill: bad, weight: "900" });
+    addFade(l1, 0.08, 0.16);
+
+    // Chaotic looping nodes inside Panel 1
+    const cx1 = p1.x + p1.w / 2, cy1 = p1.y + p1.h * 0.50;
+    const rx = p1.w * 0.28, ry = p1.h * 0.21;
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      pts.push([cx1 + Math.cos(a) * rx, cy1 + Math.sin(a) * ry]);
+    }
+    // Spaghetti tangled arrows
+    const pairs = [[0,2],[2,4],[4,1],[1,3],[3,5],[5,0],[1,4],[0,3]];
+    pairs.forEach(([a, b], idx) => {
+      const sp = 0.16 + idx * 0.035;
+      drawArrow(root, pts[a][0], pts[a][1], pts[b][0], pts[b][1], bad, 3.5, sp, sp + 0.08, true);
+    });
+    pts.forEach(([px, py], idx) => {
+      const c = el("circle", { cx: px, cy: py, r: 22, fill: cardBg, stroke: bad, "stroke-width": 4, filter: "url(#sketch)" }, root);
+      addDraw(c, 0.14 + idx * 0.02, 0.24 + idx * 0.02, false);
+      const q = el("text", { x: px, y: py + 8, "font-size": 22, "font-weight": 900, "text-anchor": "middle", fill: bad }, root);
+      q.textContent = "?";
+      addFade(q, 0.20 + idx * 0.02, 0.28 + idx * 0.02);
+    });
+
+    // Animated timer 1 + FAILED stamp
+    const timer1 = el("text", { x: p1.x + p1.w / 2, y: p1.y + p1.h - 42, "font-size": IS_PORTRAIT ? 44 : 40, "font-weight": 900, "text-anchor": "middle", fill: bad }, root);
+    timer1.textContent = "0.0s";
+    addFade(timer1, 0.12, 0.18);
+
+    const failStamp = el("g", { transform: `translate(${cx1}, ${cy1}) rotate(-11)` }, root);
+    el("rect", { x: -160, y: -44, width: 320, height: 88, rx: 14, fill: cssVar("--bad-soft"), stroke: bad, "stroke-width": 6 }, failStamp);
+    const ft = el("text", { x: 0, y: 15, "font-size": 44, "font-weight": 900, "text-anchor": "middle", fill: bad, "letter-spacing": "0.08em" }, failStamp);
+    ft.textContent = s.leftBadge || "FAILED · 47s";
+    addFade(failStamp, 0.62, 0.72, true, cx1, cy1);
+
+    // Panel 2: Clean 3-Step Workflow
+    drawSketchRect(root, p2.x, p2.y, p2.w, p2.h, 24, good, cardBg, 5, 0.22, 0.34);
+    const l2 = wrapSvgText(root, s.rightTitle || "3-STEP WORKFLOW", p2.x + p2.w / 2, p2.y + 58, 28, IS_PORTRAIT ? 34 : 30, 36, { fill: good, weight: "900" });
+    addFade(l2, 0.26, 0.34);
+
+    const steps = s.rightSteps || ["1. Trigger", "2. AI JSON", "3. Router"];
+    const boxW = IS_PORTRAIT ? 235 : 210, boxH = IS_PORTRAIT ? 120 : 124;
+    const gap = IS_PORTRAIT ? 44 : 42;
+    const totalW = steps.length * boxW + (steps.length - 1) * gap;
+    const startX = p2.x + (p2.w - totalW) / 2;
+    const boxY = p2.y + p2.h * 0.44 - boxH / 2;
+
+    steps.forEach((st, i) => {
+      const bx = startX + i * (boxW + gap);
+      const sp = 0.36 + i * 0.12;
+      drawSketchRect(root, bx, boxY, boxW, boxH, 16, good, cssVar("--good-soft"), 4.5, sp, sp + 0.10);
+      const tx = wrapSvgText(root, st, bx + boxW / 2, boxY + boxH / 2 + 8, 13, IS_PORTRAIT ? 28 : 25, 30, { fill: ink, weight: "800", valign: "middle" });
+      addFade(tx, sp + 0.04, sp + 0.12);
+      if (i < steps.length - 1) {
+        drawArrow(root, bx + boxW + 4, boxY + boxH / 2, bx + boxW + gap - 6, boxY + boxH / 2, good, 5, sp + 0.08, sp + 0.14);
+      }
+    });
+
+    const timer2 = el("text", { x: p2.x + p2.w / 2, y: p2.y + p2.h - 42, "font-size": IS_PORTRAIT ? 44 : 40, "font-weight": 900, "text-anchor": "middle", fill: good }, root);
+    timer2.textContent = "0.0s";
+    addFade(timer2, 0.34, 0.40);
+
+    const doneStamp = el("g", { transform: `translate(${p2.x + p2.w / 2}, ${boxY + boxH + 85})` }, root);
+    el("rect", { x: -175, y: -34, width: 350, height: 68, rx: 24, fill: good }, doneStamp);
+    const dt = el("text", { x: 0, y: 12, "font-size": 32, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, doneStamp);
+    dt.textContent = s.rightBadge || "DONE · 3.2s · $0.01";
+    addFade(doneStamp, 0.72, 0.82, true);
+
+    DYNAMIC_HOOKS.push(p => {
+      const aSec = (Math.min(1, p / 0.65) * (s.leftSec || 47)).toFixed(1);
+      timer1.textContent = p >= 0.65 ? `${s.leftSec || 47}s · 4x COST` : `${aSec}s (looping...)`;
+      const wP = clamp01((p - 0.35) / 0.36);
+      const wSec = (wP * (s.rightSec || 3.2)).toFixed(1);
+      timer2.textContent = wP >= 1 ? `${s.rightSec || 3.2}s · 99% RELIABLE` : `${wSec}s`;
+    });
+  }
+
+  function buildMathCrash(root, s) {
+    const bad = cssVar("--bad"), good = cssVar("--good"), ink = cssVar("--ink"), muted = cssVar("--muted"), cardBg = cssVar("--card-bg");
+    const topY = IS_PORTRAIT ? 210 : 145;
+    const h = wrapSvgText(root, s.headline || "THE HIDDEN RELIABILITY MATH", W / 2, topY, IS_PORTRAIT ? 20 : 38, IS_PORTRAIT ? 58 : 54, 66, { weight: "900" });
+    addFade(h, 0.0, 0.12);
+    drawUnderline(root, W / 2 - 280, W / 2 + 280, topY + (IS_PORTRAIT ? 80 : 28), bad, 0.08, 0.22);
+
+    // Equation chain
+    const eqY = IS_PORTRAIT ? 520 : 390;
+    const terms = s.terms || ["90%", "90%", "90%", "90%", "90%"];
+    const spacing = IS_PORTRAIT ? 165 : 220;
+    const startX = W / 2 - ((terms.length - 1) * spacing) / 2;
+
+    terms.forEach((term, i) => {
+      const tx = startX + i * spacing;
+      const sp = 0.15 + i * 0.08;
+      drawSketchRect(root, tx - 64, eqY - 46, 128, 92, 16, cssVar("--accent"), cardBg, 4, sp, sp + 0.09);
+      const t = el("text", { x: tx, y: eqY + 14, "font-size": 40, "font-weight": 900, "text-anchor": "middle", fill: ink }, root);
+      t.textContent = term;
+      addFade(t, sp + 0.02, sp + 0.09);
+      if (i < terms.length - 1) {
+        const mult = el("text", { x: tx + spacing / 2, y: eqY + 14, "font-size": 36, "font-weight": 900, "text-anchor": "middle", fill: muted }, root);
+        mult.textContent = "×";
+        addFade(mult, sp + 0.04, sp + 0.09);
+      }
+    });
+
+    // Big Result Box
+    const resY = IS_PORTRAIT ? 740 : 570;
+    drawArrow(root, W / 2, eqY + 62, W / 2, resY - 76, bad, 6, 0.50, 0.58);
+    drawSketchRect(root, W / 2 - 340, resY - 64, 680, 128, 22, bad, cssVar("--bad-soft"), 6, 0.55, 0.68);
+    const resTxt = el("text", { x: W / 2, y: resY + 19, "font-size": 60, "font-weight": 900, "text-anchor": "middle", fill: bad }, root);
+    resTxt.textContent = s.resultLabel || "= 59% RELIABLE";
+    addFade(resTxt, 0.58, 0.68);
+
+    // Animated Reliability Gauge Bar
+    const barW = IS_PORTRAIT ? 820 : 1120;
+    const barX = (W - barW) / 2;
+    const barY = IS_PORTRAIT ? 960 : 755;
+    drawSketchRect(root, barX, barY, barW, 56, 28, cssVar("--card-border"), cardBg, 4, 0.25, 0.35);
+    const fillRect = el("rect", { x: barX + 6, y: barY + 6, width: barW - 12, height: 44, rx: 22, fill: good }, root);
+    const pctLabel = el("text", { x: W / 2, y: barY + 115, "font-size": IS_PORTRAIT ? 40 : 36, "font-weight": 800, "text-anchor": "middle", fill: ink }, root);
+    pctLabel.textContent = s.captionNote || "4 out of every 10 runs break!";
+    addFade(pctLabel, 0.68, 0.80);
+
+    DYNAMIC_HOOKS.push(p => {
+      const dropP = easeOutCubic((p - 0.35) / 0.35);
+      const pct = 90 - dropP * 31; // 90% -> 59%
+      fillRect.setAttribute("width", String(Math.max(40, (barW - 12) * (pct / 100))));
+      fillRect.setAttribute("fill", pct < 70 ? bad : (pct < 82 ? cssVar("--warn") : good));
+    });
+  }
+
+  function buildFlowDiagram(root, s) {
+    const accent = cssVar("--accent"), good = cssVar("--good"), ink = cssVar("--ink"), muted = cssVar("--muted"), cardBg = cssVar("--card-bg");
+    const topY = IS_PORTRAIT ? 200 : 140;
+    const h = wrapSvgText(root, s.headline || "THE 3-STEP DETERMINISTIC WORKFLOW", W / 2, topY, IS_PORTRAIT ? 22 : 42, IS_PORTRAIT ? 52 : 50, 60, { weight: "900" });
+    addFade(h, 0.0, 0.12);
+    if (s.subtitle) {
+      const sub = wrapSvgText(root, s.subtitle, W / 2, topY + (IS_PORTRAIT ? 95 : 64), 48, 28, 34, { fill: muted, weight: "700" });
+      addFade(sub, 0.06, 0.16);
+    }
+
+    const nodes = s.nodes || [
+      { icon: "trigger", title: "1. Fixed Trigger", detail: "Gmail / Form captures data", badge: "100% · $0" },
+      { icon: "ai", title: "2. Isolated AI", detail: "Strict JSON Prompt Stack", badge: "1 CALL" },
+      { icon: "router", title: "3. Fixed Router", detail: "Sheets + Draft + Alert", badge: "3.2s DONE" }
+    ];
+    const focusIdx = typeof s.highlightIndex === "number" ? s.highlightIndex : -1;
+
+    if (IS_PORTRAIT) {
+      const boxW = 860, boxH = 260, gap = 78;
+      const startY = 390;
+      const x = (W - boxW) / 2;
+      nodes.forEach((n, i) => {
+        const y = startY + i * (boxH + gap);
+        const sp = 0.12 + i * 0.22;
+        const isHi = focusIdx === -1 || focusIdx === i;
+        const stroke = isHi ? (i === 1 ? accent : good) : cssVar("--card-border");
+        drawSketchRect(root, x, y, boxW, boxH, 24, stroke, cardBg, isHi ? 6 : 3.5, sp, sp + 0.16);
+        drawIcon(root, n.icon || "bolt", x + 95, y + boxH / 2, 92, stroke, sp + 0.04, sp + 0.18);
+        const t = wrapSvgText(root, n.title, x + 175, y + 86, 26, 40, 46, { anchor: "start", fill: ink, weight: "900" });
+        addFade(t, sp + 0.05, sp + 0.16);
+        const d = wrapSvgText(root, n.detail || "", x + 175, y + 148, 32, 28, 34, { anchor: "start", fill: muted, weight: "600" });
+        addFade(d, sp + 0.08, sp + 0.18);
+        if (n.badge) {
+          const b = el("g", {}, root);
+          el("rect", { x: x + boxW - 220, y: y + 22, width: 195, height: 48, rx: 24, fill: stroke }, b);
+          const bt = el("text", { x: x + boxW - 122, y: y + 54, "font-size": 22, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, b);
+          bt.textContent = n.badge;
+          addFade(b, sp + 0.10, sp + 0.20);
+        }
+        if (i < nodes.length - 1) {
+          drawArrow(root, W / 2, y + boxH + 6, W / 2, y + boxH + gap - 8, stroke, 6, sp + 0.14, sp + 0.22);
+        }
+      });
+    } else {
+      const boxW = 470, boxH = 440, gap = 95;
+      const totalW = nodes.length * boxW + (nodes.length - 1) * gap;
+      const startX = (W - totalW) / 2;
+      const y = 290;
+      nodes.forEach((n, i) => {
+        const x = startX + i * (boxW + gap);
+        const sp = 0.12 + i * 0.22;
+        const isHi = focusIdx === -1 || focusIdx === i;
+        const stroke = isHi ? (i === 1 ? accent : good) : cssVar("--card-border");
+        drawSketchRect(root, x, y, boxW, boxH, 26, stroke, cardBg, isHi ? 6 : 3.5, sp, sp + 0.16);
+        drawIcon(root, n.icon || "bolt", x + boxW / 2, y + 108, 104, stroke, sp + 0.04, sp + 0.18);
+        const t = wrapSvgText(root, n.title, x + boxW / 2, y + 226, 20, 36, 42, { fill: ink, weight: "900" });
+        addFade(t, sp + 0.05, sp + 0.16);
+        const d = wrapSvgText(root, n.detail || "", x + boxW / 2, y + 292, 26, 25, 32, { fill: muted, weight: "600" });
+        addFade(d, sp + 0.08, sp + 0.18);
+        if (n.badge) {
+          const b = el("g", {}, root);
+          el("rect", { x: x + boxW / 2 - 115, y: y + boxH - 68, width: 230, height: 48, rx: 24, fill: stroke }, b);
+          const bt = el("text", { x: x + boxW / 2, y: y + boxH - 36, "font-size": 22, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, b);
+          bt.textContent = n.badge;
+          addFade(b, sp + 0.12, sp + 0.22);
+        }
+        if (i < nodes.length - 1) {
+          drawArrow(root, x + boxW + 8, y + boxH / 2, x + boxW + gap - 10, y + boxH / 2, stroke, 6, sp + 0.14, sp + 0.22);
+        }
+      });
+    }
+  }
+
+  function buildPromptStack(root, s) {
+    const accent = cssVar("--accent"), good = cssVar("--good"), warn = cssVar("--warn"), ink = cssVar("--ink"), muted = cssVar("--muted"), cardBg = cssVar("--card-bg");
+    const topY = IS_PORTRAIT ? 200 : 140;
+    const h = wrapSvgText(root, s.headline || "THE 3-LAYER PROMPT STACK", W / 2, topY, IS_PORTRAIT ? 20 : 38, IS_PORTRAIT ? 54 : 52, 62, { weight: "900" });
+    addFade(h, 0.0, 0.12);
+    drawUnderline(root, W / 2 - 260, W / 2 + 260, topY + (IS_PORTRAIT ? 76 : 26), accent, 0.08, 0.20);
+
+    const layers = s.layers || [
+      { tag: "LAYER 1", title: "Role & Context", desc: "Exact offer, tone, and audience", color: accent },
+      { tag: "LAYER 2", title: "Strict Constraints", desc: "Only 4 fields: category, urgency, summary, reply", color: warn },
+      { tag: "LAYER 3", title: "JSON Output Schema", desc: "Locked structure so Node 3 never breaks", color: good }
+    ];
+
+    const sx = IS_PORTRAIT ? 70 : 110;
+    const sw = IS_PORTRAIT ? W - 140 : 940;
+    const sh = IS_PORTRAIT ? 220 : 185;
+    const startY = IS_PORTRAIT ? 370 : 250;
+
+    layers.forEach((L, i) => {
+      const y = startY + i * (sh + 32);
+      const sp = 0.14 + i * 0.20;
+      const col = L.color || [accent, warn, good][i % 3];
+      drawSketchRect(root, sx, y, sw, sh, 20, col, cardBg, 5.5, sp, sp + 0.15);
+      const tag = el("rect", { x: sx + 26, y: y + 24, width: 145, height: 40, rx: 20, fill: col }, root);
+      addFade(tag, sp + 0.03, sp + 0.12);
+      const tt = el("text", { x: sx + 98, y: y + 51, "font-size": 21, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, root);
+      tt.textContent = L.tag;
+      addFade(tt, sp + 0.03, sp + 0.12);
+
+      const title = wrapSvgText(root, L.title, sx + 195, y + 54, 28, 36, 42, { anchor: "start", fill: ink, weight: "900" });
+      addFade(title, sp + 0.05, sp + 0.16);
+      const desc = wrapSvgText(root, L.desc, sx + 32, y + 124, IS_PORTRAIT ? 36 : 48, 27, 34, { anchor: "start", fill: muted, weight: "600" });
+      addFade(desc, sp + 0.08, sp + 0.18);
+    });
+
+    // Right-hand (or bottom) Live JSON Output Box
+    const jx = IS_PORTRAIT ? 70 : 1120;
+    const jy = IS_PORTRAIT ? 1140 : 250;
+    const jw = IS_PORTRAIT ? W - 140 : 690;
+    const jh = IS_PORTRAIT ? 360 : 618;
+    drawSketchRect(root, jx, jy, jw, jh, 22, good, "#0F172A", 5, 0.56, 0.72);
+    const codeLines = s.jsonLines || [
+      "{",
+      '  "category": "Hot Client Lead",',
+      '  "urgency": 9,',
+      '  "summary": "Needs 3-step CRM sync",',
+      '  "draft_reply": "Hi Alex, I can..."',
+      "}"
+    ];
+    codeLines.forEach((line, i) => {
+      const t = el("text", {
+        x: jx + 36, y: jy + 74 + i * (IS_PORTRAIT ? 46 : 64),
+        "font-size": IS_PORTRAIT ? 28 : 27, "font-family": "'JetBrains Mono', monospace",
+        "font-weight": 700, fill: i === 0 || i === codeLines.length - 1 ? "#94A3B8" : "#34D399"
+      }, root);
+      t.textContent = line;
+      addFade(t, 0.64 + i * 0.04, 0.72 + i * 0.04);
+    });
+  }
+
+  function buildBenchmarkBars(root, s) {
+    const bad = cssVar("--bad"), good = cssVar("--good"), muted = cssVar("--muted"), ink = cssVar("--ink"), cardBg = cssVar("--card-bg");
+    const topY = IS_PORTRAIT ? 210 : 145;
+    const h = wrapSvgText(root, s.headline || "MANUAL vs AGENT vs 3-STEP WORKFLOW", W / 2, topY, IS_PORTRAIT ? 20 : 40, IS_PORTRAIT ? 52 : 50, 60, { weight: "900" });
+    addFade(h, 0.0, 0.12);
+
+    const rows = s.bars || [
+      { label: "Manual Work", value: "15 mins", pct: 1.0, color: muted, note: "Slow & repetitive" },
+      { label: "Autonomous AI Agent", value: "47s · 59% Reliable", pct: 0.72, color: bad, note: "Fragile & 4x token cost" },
+      { label: "3-Step Workflow", value: "3.2s · 99% Reliable", pct: 0.22, color: good, note: "Fast, $0.01/run, repeatable" }
+    ];
+
+    const bx = IS_PORTRAIT ? 75 : 140;
+    const bw = W - bx * 2;
+    const startY = IS_PORTRAIT ? 420 : 280;
+    const rowGap = IS_PORTRAIT ? 300 : 205;
+
+    rows.forEach((row, i) => {
+      const y = startY + i * rowGap;
+      const sp = 0.12 + i * 0.22;
+      const col = row.color || [muted, bad, good][i % 3];
+      const lbl = el("text", { x: bx, y, "font-size": IS_PORTRAIT ? 38 : 34, "font-weight": 900, fill: ink }, root);
+      lbl.textContent = row.label;
+      addFade(lbl, sp, sp + 0.10);
+
+      const val = el("text", { x: bx + bw, y, "font-size": IS_PORTRAIT ? 36 : 34, "font-weight": 900, "text-anchor": "end", fill: col }, root);
+      val.textContent = row.value;
+      addFade(val, sp + 0.08, sp + 0.18);
+
+      drawSketchRect(root, bx, y + 22, bw, 68, 18, cssVar("--card-border"), cardBg, 4, sp, sp + 0.10);
+      const bar = el("rect", { x: bx + 6, y: y + 28, width: 10, height: 56, rx: 14, fill: col }, root);
+      const targetW = Math.max(80, (bw - 12) * row.pct);
+      DYNAMIC_HOOKS.push(p => {
+        const bp = easeOutCubic((p - (sp + 0.04)) / 0.20);
+        bar.setAttribute("width", String(10 + (targetW - 10) * bp));
+      });
+
+      if (row.note) {
+        const nt = el("text", { x: bx + 8, y: y + 128, "font-size": 25, "font-weight": 700, fill: muted }, root);
+        nt.textContent = row.note;
+        addFade(nt, sp + 0.12, sp + 0.22);
+      }
+    });
+  }
+
+  function buildDecisionTree(root, s) {
+    const accent = cssVar("--accent"), good = cssVar("--good"), warn = cssVar("--warn"), ink = cssVar("--ink"), muted = cssVar("--muted"), cardBg = cssVar("--card-bg");
+    const topY = IS_PORTRAIT ? 200 : 140;
+    const h = wrapSvgText(root, s.headline || "THE 3-QUESTION ANTI-AGENT FILTER", W / 2, topY, IS_PORTRAIT ? 20 : 40, IS_PORTRAIT ? 52 : 50, 60, { weight: "900" });
+    addFade(h, 0.0, 0.10);
+
+    const qs = s.questions || [
+      { num: "Q1", q: "Can you draw the steps on a napkin?", ans: "YES → 3-STEP WORKFLOW", color: good },
+      { num: "Q2", q: "Does AI need to explore unknown paths?", ans: "YES → AI AGENT", color: warn },
+      { num: "Q3", q: "Would 1 mistake cost money or a client?", ans: "YES → WORKFLOW + HUMAN CHECK", color: accent }
+    ];
+
+    const cx = IS_PORTRAIT ? 64 : 130;
+    const cw = W - cx * 2;
+    const ch = IS_PORTRAIT ? 275 : 190;
+    const startY = IS_PORTRAIT ? 380 : 250;
+    const gap = IS_PORTRAIT ? 54 : 36;
+
+    qs.forEach((item, i) => {
+      const y = startY + i * (ch + gap);
+      const sp = 0.12 + i * 0.24;
+      const col = item.color || [good, warn, accent][i % 3];
+      drawSketchRect(root, cx, y, cw, ch, 22, col, cardBg, 5.5, sp, sp + 0.15);
+
+      const badge = el("circle", { cx: cx + 68, cy: y + ch / 2, r: 40, fill: col }, root);
+      addFade(badge, sp + 0.02, sp + 0.12);
+      const bt = el("text", { x: cx + 68, y: y + ch / 2 + 12, "font-size": 32, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, root);
+      bt.textContent = item.num;
+      addFade(bt, sp + 0.02, sp + 0.12);
+
+      if (IS_PORTRAIT) {
+        const qt = wrapSvgText(root, item.q, cx + 135, y + 78, 25, 36, 44, { anchor: "start", fill: ink, weight: "800" });
+        addFade(qt, sp + 0.05, sp + 0.16);
+        const pill = el("rect", { x: cx + 135, y: y + 178, width: cw - 175, height: 64, rx: 14, fill: col }, root);
+        addFade(pill, sp + 0.12, sp + 0.22);
+        const at = el("text", { x: cx + 135 + (cw - 175) / 2, y: y + 220, "font-size": 30, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, root);
+        at.textContent = item.ans;
+        addFade(at, sp + 0.14, sp + 0.24);
+      } else {
+        const qt = wrapSvgText(root, item.q, cx + 135, y + ch / 2 + 10, 32, 36, 44, { anchor: "start", fill: ink, weight: "800", valign: "middle" });
+        addFade(qt, sp + 0.05, sp + 0.16);
+        const pillW = 540;
+        const pill = el("rect", { x: cx + cw - pillW - 30, y: y + ch / 2 - 36, width: pillW, height: 72, rx: 16, fill: col }, root);
+        addFade(pill, sp + 0.12, sp + 0.22);
+        const at = el("text", { x: cx + cw - pillW / 2 - 30, y: y + ch / 2 + 11, "font-size": 28, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF" }, root);
+        at.textContent = item.ans;
+        addFade(at, sp + 0.14, sp + 0.24);
+      }
+    });
+  }
+
+  function buildStorySketch(root, s) {
+    const accent = cssVar("--accent"), col = s.color ? cssVar(`--${s.color}`) || s.color : accent;
+    const ink = cssVar("--ink"), muted = cssVar("--muted"), cardBg = cssVar("--card-bg");
+    const topY = IS_PORTRAIT ? 210 : 155;
+
+    const h = wrapSvgText(root, s.headline || "KEY INSIGHT", W / 2, topY, IS_PORTRAIT ? 20 : 38, IS_PORTRAIT ? 56 : 54, 66, { weight: "900" });
+    addFade(h, 0.0, 0.12);
+    drawUnderline(root, W / 2 - 240, W / 2 + 240, topY + (IS_PORTRAIT ? 85 : 30), col, 0.08, 0.20);
+
+    if (IS_PORTRAIT) {
+      drawSketchRect(root, 340, 370, 400, 330, 32, col, cardBg, 6, 0.12, 0.26);
+      drawIcon(root, s.icon || "spark", W / 2, 535, 190, col, 0.16, 0.34);
+      const pts = s.points || [];
+      pts.forEach((pt, i) => {
+        const y = 800 + i * 190;
+        const sp = 0.30 + i * 0.18;
+        drawSketchRect(root, 75, y, W - 150, 150, 20, col, cardBg, 4.5, sp, sp + 0.14);
+        const t = wrapSvgText(root, pt, 120, y + 84, 30, 36, 44, { anchor: "start", fill: ink, weight: "800", valign: "middle" });
+        addFade(t, sp + 0.05, sp + 0.16);
+      });
+    } else {
+      // Left big whiteboard illustration card + right sketched bullets
+      drawSketchRect(root, 120, 270, 560, 560, 32, col, cardBg, 6, 0.10, 0.26);
+      drawIcon(root, s.icon || "spark", 400, 515, 250, col, 0.16, 0.36);
+      if (s.iconCaption) {
+        const ic = wrapSvgText(root, s.iconCaption, 400, 745, 22, 32, 38, { fill: col, weight: "900" });
+        addFade(ic, 0.26, 0.38);
+      }
+
+      const pts = s.points || [];
+      const startY = 290;
+      const gap = pts.length > 3 ? 135 : 175;
+      pts.forEach((pt, i) => {
+        const y = startY + i * gap;
+        const sp = 0.26 + i * 0.18;
+        drawSketchRect(root, 740, y, 1050, gap - 28, 20, col, cardBg, 4.5, sp, sp + 0.14);
+        const dot = el("circle", { cx: 790, cy: y + (gap - 28) / 2, r: 14, fill: col }, root);
+        addFade(dot, sp + 0.03, sp + 0.12);
+        const t = wrapSvgText(root, pt, 830, y + (gap - 28) / 2 + 10, 38, 34, 42, { anchor: "start", fill: ink, weight: "800", valign: "middle" });
+        addFade(t, sp + 0.05, sp + 0.16);
+      });
+    }
+  }
+
+  function buildCtaCard(root, s) {
+    const good = cssVar("--good"), accent = cssVar("--accent"), ink = cssVar("--ink"), muted = cssVar("--muted"), cardBg = cssVar("--card-bg");
+    const cw = IS_PORTRAIT ? W - 120 : 1400;
+    const ch = IS_PORTRAIT ? 880 : 620;
+    const cx = (W - cw) / 2;
+    const cy = IS_PORTRAIT ? 370 : 210;
+
+    drawSketchRect(root, cx, cy, cw, ch, 32, good, cardBg, 7, 0.04, 0.22);
+    const h = wrapSvgText(root, s.headline || "GRAB THE FREE 5-MIN TEMPLATE", W / 2, cy + (IS_PORTRAIT ? 150 : 130), IS_PORTRAIT ? 18 : 34, IS_PORTRAIT ? 56 : 56, 66, { weight: "900" });
+    addFade(h, 0.10, 0.22);
+
+    if (s.subtitle) {
+      const sub = wrapSvgText(root, s.subtitle, W / 2, cy + (IS_PORTRAIT ? 300 : 235), IS_PORTRAIT ? 28 : 48, IS_PORTRAIT ? 34 : 32, 42, { fill: muted, weight: "700" });
+      addFade(sub, 0.18, 0.30);
+    }
+
+    // Highlighted CTA keyword button
+    const bw = IS_PORTRAIT ? 700 : 720;
+    const bh = 124;
+    const bx = W / 2 - bw / 2;
+    const by = cy + (IS_PORTRAIT ? 450 : 335);
+    const btn = el("g", {}, root);
+    el("rect", { x: bx, y: by, width: bw, height: bh, rx: 24, fill: good }, btn);
+    const bt = el("text", { x: W / 2, y: by + 78, "font-size": IS_PORTRAIT ? 46 : 48, "font-weight": 900, "text-anchor": "middle", fill: "#FFFFFF", "letter-spacing": "0.04em" }, btn);
+    bt.textContent = s.ctaBadge || 'COMMENT "WORKFLOW"';
+    addFade(btn, 0.30, 0.44);
+
+    // Hand-drawn downward arrow
+    drawArrow(root, W / 2, by + bh + 28, W / 2, by + bh + 128, accent, 8, 0.46, 0.62);
+  }
+
+  function renderSceneDOM(scene) {
+    const svg = document.getElementById("board-svg");
+    svg.innerHTML = "";
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    DRAW_ITEMS = [];
+    FADE_ITEMS = [];
+    DYNAMIC_HOOKS = [];
+
+    // Hand-drawn slight ink wobble filter (gives authentic whiteboard marker feel!)
+    const defs = el("defs", {}, svg);
+    const flt = el("filter", { id: "sketch", x: "-5%", y: "-5%", width: "110%", height: "110%" }, defs);
+    el("feTurbulence", { type: "fractalNoise", baseFrequency: "0.025", numOctaves: "2", result: "noise", seed: "3" }, flt);
+    el("feDisplacementMap", { in: "SourceGraphic", in2: "noise", scale: "2.2", xChannelSelector: "R", yChannelSelector: "G" }, flt);
+
+    const root = el("g", { id: "scene-root" }, svg);
+    document.getElementById("chapter-label").textContent = scene.chapter || "WHITEBOARD";
+
+    const layout = (scene.layout || "story_sketch").toLowerCase();
+    if (layout === "split_race") buildSplitRace(root, scene);
+    else if (layout === "math_crash") buildMathCrash(root, scene);
+    else if (layout === "flow_diagram") buildFlowDiagram(root, scene);
+    else if (layout === "prompt_stack") buildPromptStack(root, scene);
+    else if (layout === "benchmark_bars") buildBenchmarkBars(root, scene);
+    else if (layout === "decision_tree") buildDecisionTree(root, scene);
+    else if (layout === "cta_card") buildCtaCard(root, scene);
+    else buildStorySketch(root, scene);
+
+    PEN_GROUP = createPenMarker(svg);
+  }
+
+  function updateCaptions(scene, localP) {
+    const wrap = document.getElementById("caption-wrap");
+    const box = document.getElementById("caption-box");
+    if (PROJECT.showCaptions === false || !scene.spoken) {
+      wrap.style.display = "none";
+      return;
+    }
+    wrap.style.display = "flex";
+    const words = scene.spoken.trim().split(/\s+/);
+    if (!words.length) { wrap.style.display = "none"; return; }
+
+    // Group into punchy 5-word chunks (4 words on portrait)
+    const chunkSize = IS_PORTRAIT ? 4 : 6;
+    const activeWordIdx = Math.min(words.length - 1, Math.floor(clamp01(localP) * words.length));
+    const chunkIdx = Math.floor(activeWordIdx / chunkSize);
+    const cStart = chunkIdx * chunkSize;
+    const cEnd = Math.min(words.length, cStart + chunkSize);
+
+    let html = "";
+    for (let i = cStart; i < cEnd; i++) {
+      const cls = i === activeWordIdx ? "cap-word active" : (i < activeWordIdx ? "cap-word past" : "cap-word");
+      html += `<span class="${cls}">${words[i].replace(/</g, "&lt;")}</span>`;
+    }
+    box.innerHTML = html;
+  }
+
+  window.initProject = function(project) {
+    PROJECT = project;
+    W = project.width || 1920;
+    H = project.height || 1080;
+    IS_PORTRAIT = H > W;
+
+    const stage = document.getElementById("stage");
+    stage.className = (project.theme === "dark_blueprint" ? "theme-blueprint" : "theme-whiteboard")
+      + (IS_PORTRAIT ? " portrait" : " landscape");
+    document.getElementById("brand-tag").textContent = project.brandTag || "5-MIN AI BUILD";
+    CURRENT_SCENE_IDX = -1;
+    window.renderAt(0);
+  };
+
+  window.renderAt = function(tSec) {
+    if (!PROJECT || !PROJECT.scenes || !PROJECT.scenes.length) return;
+    const total = PROJECT.totalDuration || PROJECT.scenes[PROJECT.scenes.length - 1].end;
+    document.getElementById("progress-fill").style.width = `${clamp01(tSec / Math.max(total, 0.1)) * 100}%`;
+
+    // Find active scene
+    let idx = PROJECT.scenes.length - 1;
+    for (let i = 0; i < PROJECT.scenes.length; i++) {
+      if (tSec < PROJECT.scenes[i].end) { idx = i; break; }
+    }
+    const scene = PROJECT.scenes[idx];
+    if (idx !== CURRENT_SCENE_IDX) {
+      CURRENT_SCENE_IDX = idx;
+      renderSceneDOM(scene);
+    }
+
+    const dur = Math.max(0.1, scene.end - scene.start);
+    const p = clamp01((tSec - scene.start) / dur);
+
+    // Animate progressive hand-drawn ink paths & track active marker pen nib
+    let activePenPt = null;
+    for (const item of DRAW_ITEMS) {
+      const span = Math.max(0.001, item.endP - item.startP);
+      const local = clamp01((p - item.startP) / span);
+      const eased = easeOutCubic(local);
+      item.node.style.strokeDashoffset = `${item.len * (1 - eased)}`;
+      if (item.trackPen && local > 0.01 && local < 0.99) {
+        try {
+          const pt = item.node.getPointAtLength(item.len * eased);
+          // Transform point into root SVG coordinates
+          const ctm = item.node.getCTM();
+          const rootCtm = document.getElementById("board-svg").getCTM();
+          if (ctm && rootCtm) {
+            const inv = rootCtm.inverse();
+            const m = inv.multiply(ctm);
+            activePenPt = {
+              x: m.a * pt.x + m.c * pt.y + m.e,
+              y: m.b * pt.x + m.d * pt.y + m.f
+            };
+          } else {
+            activePenPt = { x: pt.x, y: pt.y };
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (PEN_GROUP) {
+      if (activePenPt && PROJECT.showPen !== false) {
+        PEN_GROUP.setAttribute("opacity", "1");
+        PEN_GROUP.setAttribute("transform", `translate(${activePenPt.x.toFixed(1)}, ${activePenPt.y.toFixed(1)})`);
+      } else {
+        PEN_GROUP.setAttribute("opacity", "0");
+      }
+    }
+
+    for (const f of FADE_ITEMS) {
+      const span = Math.max(0.001, f.endP - f.startP);
+      const local = clamp01((p - f.startP) / span);
+      f.node.style.opacity = String(easeOutCubic(local));
+    }
+
+    for (const fn of DYNAMIC_HOOKS) fn(p);
+    updateCaptions(scene, p);
+  };
+})();
+</script>
+</body>
+</html>
